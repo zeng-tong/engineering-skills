@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI 高保真验收"
+  short_description: "按确认版原型核对实际页面的视觉、交互与状态，提供可复查的差异报告"
+  default_prompt: "用 $ui-design-verify 对照已确认原型和前端实现，核对视觉与交互并输出验收报告。"

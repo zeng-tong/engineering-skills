@@ -14,6 +14,7 @@ FIELDS = {
 }
 COLUMNS = {
     2: ("需求 ID", "影响模块及上下游", "现状", "本次改动", "验收用例 ID"),
+    6: ("需求 ID", "原型版本与页面", "路由与组件", "状态与交互", "验收用例 ID"),
     7: ("维度", "基线与目标", "设计与依据", "验证方法"),
     8: ("用例 ID", "需求 ID", "前置条件与操作", "预期结果及核验方式"),
     10: ("规范来源", "约束项", "方案落实位置", "验证结果"),
@@ -28,6 +29,7 @@ def cells(line):
 def table_rows(section, lines, error):
     """只读取目标表格，保留源文件行号。"""
     required = COLUMNS.get(section, ())
+    found = False
     for i in range(len(lines) - 1):
         start, header = lines[i]
         if "|" not in header:
@@ -37,6 +39,7 @@ def table_rows(section, lines, error):
             continue
         if len(names) != len(rule) or not all(re.fullmatch(r":?-+:?", c) for c in rule):
             continue
+        found = True
         got = set()
         for num, line in lines[i + 2:]:
             if "|" not in line:
@@ -61,8 +64,10 @@ def table_rows(section, lines, error):
         for field in FIELDS.get(section, ()):
             if field not in got:
                 error(start, f"表格缺少「{field}」行")
-        return
-    error(lines[0][0], "缺少有效表格，请核对表头和分隔行 " + "、".join(required))
+        if section != 6:  # 每个 UI 页面可以有独立的映射表
+            return
+    if not found:
+        error(lines[0][0], "缺少有效表格，请核对表头和分隔行 " + "、".join(required))
 
 
 def check_architecture(base, lines, error, warn):
@@ -113,10 +118,12 @@ def has_baseline_body(path):
     return any(line and not line.startswith("#") for line in map(str.strip, text.splitlines()))
 
 
-def check_baseline(base, scope, lines, error):
+def check_baseline(base, scope, lines, error, ui=False):
     required = {"architecture.md"}
     if scope:
         required.add(f"{scope}.md")
+    if ui:
+        required.add("ui-design.md")
     for num, row in table_rows(10, lines, error):
         source, status = row["规范来源"], row["验证结果"]
         if status not in ("符合", "不符合", "待确认", "不适用"):
@@ -145,7 +152,7 @@ def check_baseline(base, scope, lines, error):
         error(lines[0][0], f"缺少适用规范 {missing} 的核验记录，不能全部标为不适用")
 
 
-def check(path, baseline_dir=None, scope=None):
+def check(path, baseline_dir=None, scope=None, ui=False):
     errors, warnings = [], []
 
     def error(num, message):
@@ -200,12 +207,14 @@ def check(path, baseline_dir=None, scope=None):
     if baseline_dir is None:
         baseline_dir = next((p / "baseline" for p in path.resolve().parents if (p / "baseline").is_dir()), None)
     pairs = {2: {}, 8: {}}
+    if ui:
+        pairs[6] = {}
     case_ids = set()
     for idx, title in enumerate(TITLES[1:], 1):
         if idx not in sections:
             if idx == 10 and baseline_dir is None and not scope:
                 warn(1, "未找到 baseline/，已跳过基线合规性检查")
-            elif idx not in (4, 5, 6):
+            elif idx not in (4, 5, 6) or (idx == 6 and ui):
                 error(1, f"缺少章节 ## {idx}. {title}")
             continue
         lines = sections[idx]
@@ -216,13 +225,13 @@ def check(path, baseline_dir=None, scope=None):
         elif idx == 5 and not sequence_count:
             error(lines[0][0], "缺少 Mermaid 时序图代码块")
         elif idx == 10:
-            check_baseline(baseline_dir.resolve() if baseline_dir else None, scope, lines, error)
-        elif idx in (1, 2, 7, 8):
+            check_baseline(baseline_dir.resolve() if baseline_dir else None, scope, lines, error, ui)
+        elif idx in pairs or idx in (1, 7):
             for num, row in table_rows(idx, lines, error):
                 if idx not in pairs:
                     continue
                 req = row["需求 ID"]
-                cases = row["验收用例 ID" if idx == 2 else "用例 ID"]
+                cases = row["用例 ID" if idx == 8 else "验收用例 ID"]
                 if re.search(r"[,、，]", req) or (idx == 8 and re.search(r"[,、，]", cases)):
                     error(num, "每行只写一个需求 ID，验收表每行只写一个用例 ID")
                 if idx == 8:
@@ -231,7 +240,10 @@ def check(path, baseline_dir=None, scope=None):
                     case_ids.add(cases)
                 for case in re.split(r"[,、，]", cases):
                     pairs[idx][req, case.strip().strip("`")] = num
-    for source, target in ((2, 8), (8, 2)):
+    checks = [(2, 8), (8, 2)]
+    if ui:
+        checks.extend([(6, 2), (6, 8)])  # 非界面需求无需出现在第 6 节
+    for source, target in checks:
         for pair, num in pairs[source].items():
             if pair not in pairs[target]:
                 error(num, f"第 {target} 节缺少对应关系 {pair[0]} → {pair[1]}")
@@ -246,9 +258,12 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path, help="技术方案 Markdown 文件")
     parser.add_argument("--baseline-dir", type=Path, help="基线目录，默认向上查找最近的 baseline/")
     parser.add_argument("--scope", choices=("frontend", "backend"), help="额外要求核验对应端的规范")
+    parser.add_argument("--ui", action="store_true", help="核验 UI 映射表和 ui-design.md，仅用于前端")
     args = parser.parse_args()
+    if args.ui and args.scope != "frontend":
+        parser.error("--ui 需要同时指定 --scope frontend")
     try:
-        raise SystemExit(check(args.path, args.baseline_dir, args.scope))
+        raise SystemExit(check(args.path, args.baseline_dir, args.scope, args.ui))
     except (OSError, UnicodeError, RuntimeError) as exc:
         print(f"读取方案失败（{exc}）")
         raise SystemExit(1)

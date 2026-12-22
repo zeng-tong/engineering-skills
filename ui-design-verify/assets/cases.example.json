@@ -1,0 +1,20 @@
+{
+  "version": "v1",
+  "cases": [
+    {
+      "id": "FR-001-confirm-1440",
+      "width": 1440,
+      "height": 900,
+      "reference": {
+        "url": "http://127.0.0.1:4174/index.html",
+        "ready": "#submit",
+        "steps": [{"click": "#submit"}, {"visible": "dialog[open]"}]
+      },
+      "actual": {
+        "url": "http://127.0.0.1:5173/order",
+        "ready": "[data-testid='submit']",
+        "steps": [{"click": "[data-testid='submit']"}, {"visible": "[role='dialog']"}]
+      }
+    }
+  ]
+}

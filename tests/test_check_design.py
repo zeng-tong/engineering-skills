@@ -46,6 +46,11 @@ HEADER = """
 """
 ARCH = "| architecture.md | 组件复用 | 第 3 节沿用组件 | 符合 |\n"
 PENDING = "| architecture.md | 组件复用 | 缺规范，无法确认组件选型 | 待确认 |\n"
+UI_ARGS = ("--scope", "frontend", "--ui")
+UI_TABLE = """| 需求 ID | 原型版本与页面 | 路由与组件 | 状态与交互 | 验收用例 ID |
+| --- | --- | --- | --- | --- |
+| R1 | v1 首页 | /home 与提示组件 | 初次打开显示提示 | T1 |
+"""
 
 
 class DesignCheck(unittest.TestCase):
@@ -101,6 +106,45 @@ class DesignCheck(unittest.TestCase):
         text = LEGACY + HEADER + ARCH
         self.assertIn("缺失", self.invoke(text, code=1))
         self.invoke(text, "--baseline-dir", str(self.base))
+
+    def ui_doc(self):
+        self.baseline()
+        for name in ("frontend.md", "ui-design.md"):
+            (self.base / name).write_text("复用已有组件。", encoding="utf-8")
+        design = LEGACY.replace("## 7.", "## 6. 详细设计\n" + UI_TABLE + "\n## 7.")
+        return (design + HEADER + ARCH + ARCH.replace("architecture", "frontend")
+                + ARCH.replace("architecture", "ui-design"))
+
+    def test_ui_scope_and_baselines(self):
+        for args in (("--ui",), ("--ui", "--scope", "backend")):
+            self.invoke(LEGACY, *args, code=2)
+        text = self.ui_doc()
+        self.invoke(text, *UI_ARGS)
+        for source in ("architecture", "frontend", "ui-design"):
+            row = ARCH.replace("architecture", source)
+            self.assertIn(source + ".md", self.invoke(text.replace(row, ""), *UI_ARGS, code=1))
+        (self.base / "ui-design.md").write_text("# 标题", encoding="utf-8")
+        self.assertIn("没有规范正文", self.invoke(text, *UI_ARGS, code=1))
+
+    def test_ui_table_required_only_when_requested(self):
+        text = self.ui_doc()
+        for value in (text.replace("## 6. 详细设计\n" + UI_TABLE, ""),
+                      text.replace("原型版本与页面", "空白"),
+                      text.replace(UI_TABLE.splitlines()[-1], ""),
+                      text.replace("初次打开显示提示", "")):
+            self.invoke(value, "--scope", "frontend")
+            self.invoke(value, *UI_ARGS, code=1)
+
+    def test_ui_check_each_pair_allow_non_ui_work(self):
+        text = self.ui_doc().replace("新增提示 | T1 |", "新增提示 | T1、T2 |\n| R2 | 日志 | 无 | 记录 | T3 |")
+        text = text.replace("看见提示 |", "看见提示 |\n| T2 | R1 | 关闭 | 隐藏 |\n| T3 | R2 | 检查 | 已记录 |")
+        self.invoke(text.replace("显示提示 | T1", "显示提示 | T1，T2"), *UI_ARGS)
+        invalid = UI_TABLE.replace("显示提示 | T1", "显示提示 | T1、T3")
+        output = self.invoke(text.replace(UI_TABLE, UI_TABLE + "\n" + invalid), *UI_ARGS, code=1)
+        for section in (2, 8):
+            self.assertIn(f"第 {section} 节缺少对应关系 R1 → T3", output)
+        self.assertIn("一个需求 ID", self.invoke(text.replace("| R1 | v1", "| R1、R2 | v1"),
+                                              *UI_ARGS, code=1))
 
     def test_missing_and_empty_evidence(self):
         self.assertIn("缺失", self.invoke(LEGACY + HEADER + ARCH, code=1))

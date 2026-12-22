@@ -1,6 +1,8 @@
 # 外部技能与交接
 
-本仓库提供 `prd-expert`、`tech-design-write` 与流程说明。Matt 的技能独立安装，按 [上游安装说明](https://github.com/mattpocock/skills#installation-30-second-setup) 选择宿主和技能。建议团队记录通过验证的上游版本或提交号。运行项目流程时不要自动联网升级或复制第三方技能内容。
+本仓库提供 `prd-expert`、`tech-design-write`、`ui-design-handoff`、`ui-design-verify` 和 `engineering-workflow`。Matt 的技能独立安装，按 [上游安装说明](https://github.com/mattpocock/skills#installation-30-second-setup) 选择宿主和技能。建议团队记录通过验证的上游版本或提交号。运行项目流程时不要自动联网升级或复制第三方技能内容。
+
+当 UI 设计来自 [Open Design](https://github.com/nexu-io/open-design) 时，核对当前宿主是否能读取获准的 MCP 项目。也可以提供本地导出目录。交给外部技能的上下文只需包含必要的需求、交接清单、设计版本和用例 ID。不要交出访问令牌、整份工具数据目录或含个人信息的截图。
 
 ## 先检查本机版本
 
@@ -20,6 +22,8 @@
 ## 获准手工整理时的最低要求
 
 沿用主流程的确认点与本地路径。Spec 至少记录需求来源和编号、业务行为与例外、范围、分端评审依据、共享契约、验收用例及验证方法。每张 Ticket 至少写明唯一编号及标题、业务切片与需求 ID、执行端、关联 Spec 与已评审方案、可验证的交付结果、阻塞任务编号（无依赖也注明）、状态及带用例编号的验收清单。状态以真实进度为准，阻塞未解除的任务不列为可开工。
+
+涉及界面时，在 Spec 和相关任务中保留设计交接清单、原型版本或替代依据、关键页面状态、视口及验收用例。原型还原未验证的范围要明确标记。
 
 ## 交接示例
 

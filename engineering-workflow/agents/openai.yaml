@@ -1,4 +1,4 @@
 interface:
   display_name: "从需求到开发任务"
-  short_description: "串联需求澄清、分端技术评审、共享业务规格与本地开发任务拆分"
+  short_description: "串联原型交接、需求澄清、分端评审、共享规格、任务拆分和界面验收"
   default_prompt: "用 $engineering-workflow 从项目需求开始，核对基线，分端评审后生成一份业务 Spec 和本地 Tickets。"
