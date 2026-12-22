@@ -1,10 +1,13 @@
 # Engineering Skills
 
-[tech-design-write](tech-design-write/SKILL.md) 帮助开发者从 PRD、技术工单和现有代码编写技术方案，也可以只评审已有方案，保留原稿。
+这两个技能可以独立使用，也可以先写 PRD，再根据已确认的需求编写技术方案。
 
-方案用需求 ID 串起变更点和验收用例，按需补充架构图、时序图和详细设计。评审时，Agent 对照原始需求检查遗漏，推演失败场景，复核容量估算和回滚步骤，并给出「通过」「有条件通过」或「需修改」的结论及依据。
+| 技能 | 用途 | 参考资料 |
+| --- | --- | --- |
+| [prd-expert](prd-expert/SKILL.md) | 从产品想法或已有草稿梳理用户场景、范围、优先级和验收标准 | [PRD 模板](prd-expert/references/prd-template.md) |
+| [tech-design-write](tech-design-write/SKILL.md) | 结合 PRD、技术工单或现有代码编写和评审技术方案，核对异常处理、容量估算与回滚步骤 | [技术方案模板](tech-design-write/assets/tech-design-template.md) · [验证清单](tech-design-write/references/verification.md) |
 
-[技术方案模板](tech-design-write/assets/tech-design-template.md) · [验证清单](tech-design-write/references/verification.md)
+串联使用时，技术方案沿用 PRD 的需求 ID。例如，`FR-001` 要求用户重复提交订单时只生成一笔订单。方案的变更表用 `FR-001` 标记提交逻辑的改动，验收表再将双击提交、超时重试两个用例都关联到 `FR-001`。
 
 ## 安装与更新
 
@@ -22,45 +25,55 @@ cd engineering-skills
 | [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/skills` |
 | [Codex](https://developers.openai.com/codex/skills/)、[Gemini CLI](https://geminicli.com/docs/cli/skills/)、[OpenCode](https://opencode.ai/docs/skills/) | `~/.agents/skills` |
 
-以下命令默认安装到 Claude Code。使用第二组工具时，将第一行改成 `dest="$HOME/.agents/skills"`。两组都用时，分别执行一次。
+以下命令默认给 Claude Code 安装两个技能。使用第二组工具时，将第一行改成 `dest="$HOME/.agents/skills"`。只安装一个技能时，在 `for` 行保留所需的技能名即可。
 
 ```sh
 dest="$HOME/.claude/skills"
-target="$dest/tech-design-write"
-if [ -e "$target" ] || [ -L "$target" ]; then
-  echo "已存在，跳过安装：$target"
-elif [ -f "$PWD/tech-design-write/SKILL.md" ]; then
-  mkdir -p "$dest" && ln -s "$PWD/tech-design-write" "$target"
-else
-  echo "请在 engineering-skills 仓库根目录执行"
-fi
+for skill in prd-expert tech-design-write; do
+  target="$dest/$skill"
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    echo "已存在，跳过安装：$target"
+  elif [ -f "$PWD/$skill/SKILL.md" ]; then
+    mkdir -p "$dest" && ln -s "$PWD/$skill" "$target"
+  else
+    echo "未找到 $skill/SKILL.md，请检查仓库路径和版本"
+  fi
+done
 ```
 
-软链接指向本地仓库，请保留仓库目录。更新时在仓库根目录运行 `git pull --ff-only`，再重新打开 Agent 会话。也可以将整个 `tech-design-write/` 目录复制到安装目录，更新时需重新复制。
+软链接指向本地仓库，请保留仓库目录。更新时在仓库根目录运行 `git pull --ff-only`。**如果之前只安装过一个技能，拉取后请重新执行上面的安装命令**，已有目录和链接会自动跳过。也可以复制完整的技能目录，更新时需重新复制。完成后重新打开 Agent 会话。
 
-## 使用示例
+## 从 PRD 到技术方案
 
-在目标项目中打开 Agent，将示例中的文件名替换为实际路径。
+在目标项目中打开 Agent，按顺序发送两条请求。先确认 PRD 的范围和验收标准，再生成方案。已有 PRD 时可直接执行第二步。
 
-**Claude Code · 撰写方案**
+**Claude Code**
 
 ```text
-/tech-design-write 根据 PRD.md 和现有代码编写 TECH_DESIGN.md，完成自检并列出待确认项。
+/prd-expert 为订单提交页编写 PRD.md，明确双击提交、网络超时后重试的用户体验和验收标准。
 ```
-
-**Codex · 只评审**
 
 ```text
-$tech-design-write 对照 PRD.md 评审 TECH_DESIGN.md，重点检查超时重试是否会重复写入。只列问题和修改建议，保留原稿。
+/tech-design-write 根据 PRD.md 和现有下单流程编写 TECH_DESIGN.md，沿用需求 ID，补充异常时序、验收用例并完成自检。
 ```
 
-在 Gemini CLI 或 OpenCode 中，可以直接说明「请使用 tech-design-write 评审当前项目的技术方案」。
+**Codex**
+
+```text
+$prd-expert 为报表批量导出编写 PRD.md，明确权限、部分失败和重试时的预期结果。
+```
+
+```text
+$tech-design-write 根据 PRD.md 和现有导出模块编写 TECH_DESIGN.md，按需求 ID 核对变更和验收覆盖，列出待验证的容量假设。
+```
+
+在 Gemini CLI 或 OpenCode 中，可直接点名技能，例如「请使用 tech-design-write 对照 PRD.md 评审 TECH_DESIGN.md，只列问题和修改建议，保留原稿」。
 
 架构图使用 draw.io AI 时需另行配置相应工具。工具不可用时，Agent 可在本地生成可编辑的 `.drawio` 文件。链路时序图使用 Mermaid。
 
-## 单独运行静态检查
+## 单独运行技术方案静态检查
 
-[检查脚本](tech-design-write/scripts/check_design.py) 适用于默认中文 Markdown 模板，需要 Python 3.9 或更高版本，仅使用标准库。在仓库根目录执行，传入已填写的方案路径。
+[检查脚本](tech-design-write/scripts/check_design.py) 仅适用于按默认中文 Markdown 模板编写的技术方案，不检查 PRD。脚本需要 Python 3.9 或更高版本，仅使用标准库。在仓库根目录执行，传入已填写的方案路径。
 
 ```sh
 python3 tech-design-write/scripts/check_design.py /path/to/TECH_DESIGN.md
