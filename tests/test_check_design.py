@@ -1,0 +1,136 @@
+"""独立运行 python3 tests/test_check_design.py，所有输入都在临时目录内。"""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+CHECK = Path(__file__).resolve().parents[1] / "tech-design-write/scripts/check_design.py"
+LEGACY = """# 说明文案修订
+
+## 1. 项目背景与目标
+| 项目 | 内容 |
+| --- | --- |
+| PRD 链接 | issue-1 |
+| 背景 | 入口难找 |
+| 业务目标 | 降低查找时间 |
+| 技术目标 | 统一说明 |
+| 范围与非目标 | 只改提示 |
+
+## 2. 变更点梳理
+| 需求 ID | 影响模块及上下游 | 现状 | 本次改动 | 验收用例 ID |
+| --- | --- | --- | --- | --- |
+| R1 | 首页 | 无提示 | 新增提示 | T1 |
+
+## 3. 推荐方案与关键取舍
+沿用已有提示组件。
+
+## 7. 非功能需求
+| 维度 | 基线与目标 | 设计与依据 | 验证方法 |
+| --- | --- | --- | --- |
+""" + "".join(f"| {name} | 不适用，仅文案 | — | — |\n"
+              for name in ("耗时", "吞吐", "机器容量", "限流", "重试", "监控")) + """
+## 8. 测试与验收
+| 用例 ID | 需求 ID | 前置条件与操作 | 预期结果及核验方式 |
+| --- | --- | --- | --- |
+| T1 | R1 | 打开首页 | 看见提示 |
+
+## 9. 上线与回滚
+抽查首页，异常则回退版本。
+"""
+HEADER = """
+## 10. 基线合规性
+| 规范来源 | 约束项 | 方案落实位置 | 验证结果 |
+| --- | --- | --- | --- |
+"""
+ARCH = "| architecture.md | 组件复用 | 第 3 节沿用组件 | 符合 |\n"
+PENDING = "| architecture.md | 组件复用 | 缺规范，无法确认组件选型 | 待确认 |\n"
+
+
+class DesignCheck(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.doc = self.root / "docs/feature/design.md"
+        self.doc.parent.mkdir(parents=True)
+        self.base = self.root / "baseline"
+
+    def invoke(self, text, *args, code=0):
+        self.doc.write_text(text, encoding="utf-8")
+        result = subprocess.run([sys.executable, str(CHECK), str(self.doc), *args],
+                                cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        return result.stdout
+
+    def baseline(self):
+        self.base.mkdir()
+        (self.base / "architecture.md").write_text("# 设计\n复用组件。", encoding="utf-8")
+
+    def test_legacy_and_traceability(self):
+        self.assertIn("跳过基线", self.invoke(LEGACY))
+        self.assertIn("对应关系", self.invoke(LEGACY.replace("T1 | R1", "T2 | R1"), code=1))
+
+    def test_required_by_flag_or_detection(self):
+        for args in (("--scope", "frontend"), ("--baseline-dir", "missing")):
+            self.assertIn("基线合规性", self.invoke(LEGACY, *args, code=1))
+        self.baseline()
+        self.assertIn("基线合规性", self.invoke(LEGACY, code=1))
+        self.assertIn("表格无数据行", self.invoke(LEGACY + HEADER, code=1))
+        self.assertIn("缺少有效表格", self.invoke(LEGACY + HEADER.replace("验证结果", "结果") + ARCH, code=1))
+
+    def test_scope_and_generic(self):
+        self.baseline()
+        text = LEGACY + HEADER + ARCH
+        self.invoke(text)
+        for scope in ("frontend", "backend"):
+            args = ("--scope", scope)
+            self.assertIn(scope + ".md", self.invoke(text, *args, code=1))
+            (self.base / (scope + ".md")).write_text("复用已有组件。", encoding="utf-8")
+            row = ARCH.replace("architecture", scope)
+            self.invoke(text + row, *args)
+            self.assertIn("architecture.md", self.invoke(LEGACY + HEADER + row, *args, code=1))
+            self.assertIn("不适用", self.invoke(text + row.replace("符合", "不适用"), *args, code=1))
+
+    def test_nearest_and_explicit_override(self):
+        self.baseline()
+        near = self.doc.parent / "baseline"
+        near.mkdir()
+        text = LEGACY + HEADER + ARCH
+        self.assertIn("缺失", self.invoke(text, code=1))
+        self.invoke(text, "--baseline-dir", str(self.base))
+
+    def test_missing_and_empty_evidence(self):
+        self.assertIn("缺失", self.invoke(LEGACY + HEADER + ARCH, code=1))
+        self.assertIn("警告", self.invoke(LEGACY + HEADER + PENDING))
+        self.base.mkdir()
+        for content in ("", "   \n", "# 架构\n## 原则", "标题\n====", "# 规则\n<!--\n样例\n-->"):
+            with self.subTest(content=content):
+                (self.base / "architecture.md").write_text(content, encoding="utf-8")
+                self.assertIn("没有规范正文", self.invoke(LEGACY + HEADER + ARCH, code=1))
+                self.assertIn("1 个警告", self.invoke(LEGACY + HEADER + PENDING))
+
+    def test_status_and_explanation(self):
+        self.baseline()
+        for status in ("不符合", "已通过"):
+            self.assertIn("错误　", self.invoke(LEGACY + HEADER + ARCH.replace("符合", status), code=1))
+        for status in ("待确认", "不适用"):
+            row = f"| frontend.md | 样式 | 待确认 | {status} |\n"
+            self.assertIn("理由", self.invoke(LEGACY + HEADER + ARCH + row, code=1))
+            self.invoke(LEGACY + HEADER + ARCH + row.replace(" 待确认 |", " 未涉及样式 |", 1))
+
+    def test_path_escape(self):
+        self.baseline()
+        outside = self.root / "extra.md"
+        outside.write_text("外部规范", encoding="utf-8")
+        (self.base / "link.md").symlink_to(outside)
+        for source in ("../extra.md", str(outside), "link.md", "..\\extra.md", "https://a/b.md"):
+            with self.subTest(source=source):
+                row = ARCH.replace("architecture.md", source)
+                self.assertIn("基线目录", self.invoke(LEGACY + HEADER + ARCH + row, code=1))
+
+
+if __name__ == "__main__":
+    unittest.main()

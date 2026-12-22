@@ -1,0 +1,32 @@
+# 外部技能与交接
+
+本仓库提供 `prd-expert`、`tech-design-write` 与流程说明。Matt 的技能独立安装，按 [上游安装说明](https://github.com/mattpocock/skills#installation-30-second-setup) 选择宿主和技能。建议团队记录通过验证的上游版本或提交号。运行项目流程时不要自动联网升级或复制第三方技能内容。
+
+## 先检查本机版本
+
+查宿主实际暴露的技能、安装位置和调用限制。按需读取当前安装的说明以及它委托的技能，核实输入、写入目标、人工步骤和输出文件。能读取版本或提交号时记录它，缺少时标为未知。下表仅用于识别上游角色，更新后以本机实际能力为准。
+
+| 阶段 | 上游入口 | 开始前核对 |
+| --- | --- | --- |
+| 澄清 | [grill-with-docs](https://github.com/mattpocock/skills/blob/main/docs/engineering/grill-with-docs.md) | 核实其委托的 grilling、domain-modeling 可用，明确术语表与决策记录的写入位置。 |
+| 本地配置 | [setup-matt-pocock-skills](https://github.com/mattpocock/skills/blob/main/docs/engineering/setup-matt-pocock-skills.md) | 读取项目已有的任务跟踪配置和标签。需要配置时选择本地 Markdown，保留原有项目设置，避免覆盖团队使用的远端配置。 |
+| 汇总 | [to-spec](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md) | 提供完整决策上下文及评审结果，核对测试边界和唯一的本地 Spec 路径。 |
+| 拆分 | [to-tickets](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-tickets.md) | 交接已核对的 Spec，确认按业务切片分端执行、先审拆分再逐文件写入、明确阻塞关系。 |
+
+对于需要用户显式触发的入口（例如声明 `disable-model-invocation: true`），只准备好交接内容，给出符合当前宿主的调用指令并等待。不得绕过限制、猜测已执行或把读取说明等同于调用。尽量在同一会话交接，恢复时从磁盘重新读取证据。
+
+缺失、改名或能力不兼容时，指出具体差异与受影响阶段。可以先完成独立工作。若当前任务系统会对外发布，或拆分方式无法兼顾独立开发，停止该步骤。提供配置本地环境或明确改用手工整理的选项。用户同意手工替代时遵守相同的确认点、产物和校验要求，记录实际执行方式。已有本地文件时检查内容、复用稳定编号，避免重复创建。
+
+## 获准手工整理时的最低要求
+
+沿用主流程的确认点与本地路径。Spec 至少记录需求来源和编号、业务行为与例外、范围、分端评审依据、共享契约、验收用例及验证方法。每张 Ticket 至少写明唯一编号及标题、业务切片与需求 ID、执行端、关联 Spec 与已评审方案、可验证的交付结果、阻塞任务编号（无依赖也注明）、状态及带用例编号的验收清单。状态以真实进度为准，阻塞未解除的任务不列为可开工。
+
+## 交接示例
+
+按当前环境替换命令前缀、文件路径和需求名。Claude Code 插件安装可能带命名空间，例如 `/mattpocock-skills:to-spec`，以当前技能列表为准。先核实目标为本地，不能依赖提示词来阻止已配置的外部发布。每次交接后提示用户用同一个需求名恢复流程，例如“使用 engineering-workflow 继续 order-submit，核对刚生成的产物”。
+
+- `/grill-with-docs 结合 PRD、baseline 和现有实现，澄清订单重复提交的边界。优先查证事实，逐轮确认未决行为，保留已确认结论。`
+- `/to-spec 结合已确认需求、前后端评审记录和共享契约，按原需求 ID 汇总一份订单防重业务规格。仅写本地 .scratch/order-submit/spec.md。`
+- `/to-tickets 读取 .scratch/order-submit/spec.md。按业务行为分组，组内拆分前后端可独立验收的任务。先列依赖与验收供确认，再逐张写入本地 issues/。`
+
+升级后用一个双端小需求复核澄清结果、未获评审时能否停止、单份 Spec、任务依赖与本地写入路径。发现行为变化先更新交接说明，再将该版本用于团队项目。

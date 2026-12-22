@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""检查技术方案 Markdown 的结构、编号引用和图源，不渲染图表。"""
+"""检查技术方案 Markdown 的结构、编号引用、图源和基线记录，不渲染图表。"""
 import argparse
 import re
 from pathlib import Path
@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 
 TITLES = ("", "项目背景与目标", "变更点梳理", "推荐方案与关键取舍", "整体架构",
-          "链路时序", "详细设计", "非功能需求", "测试与验收", "上线与回滚")
+          "链路时序", "详细设计", "非功能需求", "测试与验收", "上线与回滚", "基线合规性")
 FIELDS = {
     1: ("PRD 链接", "背景", "业务目标", "技术目标", "范围与非目标"),
     7: ("耗时", "吞吐", "机器容量", "限流", "重试", "监控"),
@@ -16,6 +16,7 @@ COLUMNS = {
     2: ("需求 ID", "影响模块及上下游", "现状", "本次改动", "验收用例 ID"),
     7: ("维度", "基线与目标", "设计与依据", "验证方法"),
     8: ("用例 ID", "需求 ID", "前置条件与操作", "预期结果及核验方式"),
+    10: ("规范来源", "约束项", "方案落实位置", "验证结果"),
 }
 
 
@@ -48,6 +49,8 @@ def table_rows(section, lines, error):
             got.add(values[0])
             for name in required or names[:2]:
                 value = row[name]
+                if section == 10 and name == "验证结果":
+                    continue  # 由基线检查核对枚举，允许“不适用”
                 if value in ("", "-", "—", "/", "不适用", "N/A"):
                     if section == 7 and name in required[2:] and value == "—" and re.match(r"不适用.*\w", row["基线与目标"]):
                         continue
@@ -101,7 +104,48 @@ def check_architecture(base, lines, error, warn):
         warn(lines[0][0], "缺少 Markdown 架构图预览")
 
 
-def check(path):
+def has_baseline_body(path):
+    """标题与 HTML 注释不能用作合规证据。"""
+    if not path.is_file():
+        return False
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", path.read_text(encoding="utf-8-sig"), flags=re.S)
+    text = re.sub(r"(?m)^[^\n]+\n[ \t]*[=-]+[ \t]*$", "", text)  # Setext 标题
+    return any(line and not line.startswith("#") for line in map(str.strip, text.splitlines()))
+
+
+def check_baseline(base, scope, lines, error):
+    required = {"architecture.md"}
+    if scope:
+        required.add(f"{scope}.md")
+    for num, row in table_rows(10, lines, error):
+        source, status = row["规范来源"], row["验证结果"]
+        if status not in ("符合", "不符合", "待确认", "不适用"):
+            error(num, "验证结果只能为符合、不符合、待确认或不适用")
+        elif status == "不符合":
+            error(num, f"存在不符合基线的约束 {source} {row['约束项']}")
+        elif status in ("待确认", "不适用") and row["方案落实位置"] in ("待确认", "待验证", "TBD", "无", "暂无"):
+            error(num, "请在方案落实位置说明待确认的影响或不适用的理由")
+        # 待确认已由全文扫描给出警告。即使不读取内容，也检查来源边界。
+        relative = Path(source)
+        if (relative.is_absolute() or ".." in relative.parts or relative.suffix != ".md"
+                or any(c in source for c in ("\\", ":", "\x00"))):
+            error(num, f"规范来源须为基线目录内的相对 .md 路径 {source}")
+            continue
+        if status != "不适用":
+            required.discard(str(relative))
+        try:
+            file = (base / relative).resolve() if base else None
+            if file and not file.is_relative_to(base):
+                error(num, f"规范来源越出基线目录 {source}")
+            elif status == "符合" and (not file or not has_baseline_body(file)):
+                error(num, f"{source} 缺失或没有规范正文，不能标为符合，请记录为待确认")
+        except (OSError, UnicodeError, RuntimeError) as exc:
+            error(num, f"无法核验规范 {source}（{exc}）")
+    for missing in sorted(required):
+        error(lines[0][0], f"缺少适用规范 {missing} 的核验记录，不能全部标为不适用")
+
+
+def check(path, baseline_dir=None, scope=None):
     errors, warnings = [], []
 
     def error(num, message):
@@ -153,11 +197,15 @@ def check(path):
     if fence:
         error(opening, "代码块未闭合")
 
+    if baseline_dir is None:
+        baseline_dir = next((p / "baseline" for p in path.resolve().parents if (p / "baseline").is_dir()), None)
     pairs = {2: {}, 8: {}}
     case_ids = set()
     for idx, title in enumerate(TITLES[1:], 1):
         if idx not in sections:
-            if idx not in (4, 5, 6):
+            if idx == 10 and baseline_dir is None and not scope:
+                warn(1, "未找到 baseline/，已跳过基线合规性检查")
+            elif idx not in (4, 5, 6):
                 error(1, f"缺少章节 ## {idx}. {title}")
             continue
         lines = sections[idx]
@@ -167,6 +215,8 @@ def check(path):
             check_architecture(path.parent, lines, error, warn)
         elif idx == 5 and not sequence_count:
             error(lines[0][0], "缺少 Mermaid 时序图代码块")
+        elif idx == 10:
+            check_baseline(baseline_dir.resolve() if baseline_dir else None, scope, lines, error)
         elif idx in (1, 2, 7, 8):
             for num, row in table_rows(idx, lines, error):
                 if idx not in pairs:
@@ -194,8 +244,11 @@ def check(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path, help="技术方案 Markdown 文件")
+    parser.add_argument("--baseline-dir", type=Path, help="基线目录，默认向上查找最近的 baseline/")
+    parser.add_argument("--scope", choices=("frontend", "backend"), help="额外要求核验对应端的规范")
+    args = parser.parse_args()
     try:
-        raise SystemExit(check(parser.parse_args().path))
-    except (OSError, UnicodeError) as exc:
+        raise SystemExit(check(args.path, args.baseline_dir, args.scope))
+    except (OSError, UnicodeError, RuntimeError) as exc:
         print(f"读取方案失败（{exc}）")
         raise SystemExit(1)
