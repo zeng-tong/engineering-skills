@@ -1,6 +1,6 @@
 # Engineering Skills
 
-从产品想法、PRD 或技术工单出发，澄清需求、交接原型并分端评审技术方案，交付**一份共享业务规格（Spec）和一组可独立验收的开发任务（Tickets）**。交接后等待实现，不自动编码或创建远程工单。页面可运行后，可对照确认版原型验收 UI。
+**前端和后端可独立启动、评审、拆单、开发和验收。** 单端需求只走对应流程。跨端需求共用一份业务规格（Spec），每端维护自己的技术方案和开发任务（Tickets），按实际依赖安排联调。规划默认止于本地任务交接。
 
 [研发流程](#研发流程) · [安装与配置](#安装与配置) · [使用示例](#使用示例) · [交付物与依赖](#交付物与依赖) · [技术方案自检](#技术方案自检)
 
@@ -9,45 +9,45 @@
 | 从需求推进到可分派的开发任务，或接着上次评审继续 | [engineering-workflow](engineering-workflow/SKILL.md) | [外部技能与交接](engineering-workflow/references/external-skills.md) |
 | 把想法写成 PRD，补齐范围、优先级和验收标准 | [prd-expert](prd-expert/SKILL.md) | [PRD 模板](prd-expert/references/prd-template.md) |
 | 核对原型与 PRD，冻结确认版并映射页面、组件、状态和用例 | [ui-design-handoff](ui-design-handoff/SKILL.md) | [交接清单](ui-design-handoff/assets/design-manifest.md) · [UI 基线示例](baseline/ui-design.md) |
-| 按项目规范编写或评审前端、后端技术方案 | [tech-design-write](tech-design-write/SKILL.md) | [技术方案模板](tech-design-write/assets/tech-design-template.md) · [验证清单](tech-design-write/references/verification.md) |
+| 按项目规范编写或评审前端、后端技术方案 | [tech-design-write](tech-design-write/SKILL.md) | [前端模板](tech-design-write/assets/frontend-template.md) · [后端模板](tech-design-write/assets/backend-template.md) · [验证清单](tech-design-write/references/verification.md) |
 | 对照确认版原型检查实现页面的视觉、交互和状态 | [ui-design-verify](ui-design-verify/SKILL.md) | [场景配置](ui-design-verify/assets/cases.example.json) · [验收记录](ui-design-verify/assets/review.md) |
 
 ## 研发流程
 
+用 `prd-expert` 整理想法，已有 PRD 或技术工单可直接使用。用 `grill-with-docs` 结合项目基线与代码澄清需求。指定只做前端或后端时，直接进入对应流程。
+
 ```mermaid
 flowchart TD
-    idea["产品想法"] --> prd["编写 PRD"]
-    prd --> clarify["结合项目基线澄清需求"]
-    existing["已有 PRD 或技术工单"] --> clarify
-    clarify --> scope{"范围和验收标准已确认？"}
-    scope -->|否| clarify
-    scope -->|已确认，涉及 UI| ui["核对原型与 PRD"]
-    ui -->|存在冲突| clarify
-    ui -->|版本与范围已确认| freeze["冻结快照并记录映射"]
-    freeze --> fe["前端方案与独立评审"]
-    scope -->|已确认，前端无 UI 变更| fe
-    scope -->|已确认，涉及后端| be["后端方案与独立评审"]
-    fe --> review{"各端评审通过且符合基线与契约？"}
-    be --> review
-    review -->|否| revise["修订并复审受影响的方案"]
-    revise --> review
-    review -->|是| spec["汇总一份共享业务 Spec"]
-    spec --> plan["按业务场景拆分任务并核对依赖"]
-    plan -->|确认拆分后| tickets["保存本地 Tickets，交接后待实现"]
-    tickets -.->|提供可运行页面后| verify["高保真 UI 验收与回归"]
+    req["已澄清的需求与适用契约"]
+    req -->|涉及前端| ui["前端基线 · 按需交接原型"]
+    req -->|涉及后端| api["后端基线 · 接口与数据边界"]
+    ui --> fe["前端方案与人工评审"]
+    api --> be["后端方案与人工评审"]
+    fe -->|本端通过| ft["更新 Spec 前端范围 · 确认前端任务"]
+    be -->|本端通过| bt["更新 Spec 后端范围 · 确认后端任务"]
+    ft --> fv["前端开发 · Mock 自验 · 按需验收 UI"]
+    bt --> bv["后端开发 · 契约与数据验证"]
+    fv -.需要真实交互.-> integration["按需联调与端到端验收"]
+    bv -.需要真实交互.-> integration
 ```
 
-**纯后端需求跳过原型交接和 UI 验收。** 跨端需求共用需求编号和接口契约，前后端分别设计和评审。业务规则与权限以 PRD 为准，视觉与交互细节以确认版原型为准。有实质冲突时回到 `grill-with-docs` 澄清，再冻结受影响的页面。
+### [前端流程](engineering-workflow/references/frontend.md)
 
-| 阶段 | Agent 做什么 | 你需要确认什么 |
-| --- | --- | --- |
-| 需求澄清 | `grill-with-docs` 对照 PRD、代码和项目规范找出歧义，按需记录术语与架构决策 | 做什么、排除什么、异常时用户看到什么、怎样验收 |
-| 原型交接 | `ui-design-handoff` 通过已授权的 Open Design MCP 或本地导出读取原型，整理映射与缺口 | 原型版本、页面范围和冲突处理决定。确认后才冻结快照并记录清单摘要 |
-| 技术评审 | `tech-design-write` 分端出方案和基线合规表，交叉核对接口、错误处理、幂等和埋点 | 每一端通过评审的方案版本与结论。自检通过不能代替人工评审 |
-| 任务拆分 | `to-spec` 汇总已评审的实现与测试约定，`to-tickets` 先展示任务及依赖 | 任务粒度、阻塞关系、联调归属和验收条件。确认后再逐张保存 |
-| 实现后验收 | `ui-design-verify` 在相同条件下对照截图和关键操作，逐项记录差异 | 提供可运行的测试页面、实现版本和测试数据，复核差异及修复结果 |
+1. 有界面变化时用 `ui-design-handoff` 交接 Open Design 原型。业务规则与权限以 PRD 为准，视觉与交互以确认版原型为准。实质冲突先澄清再冻结。
+2. 用[前端模板](tech-design-write/assets/frontend-template.md)编写页面状态、组件、接口消费与交互埋点，独立评审。评审通过后更新 Spec 的前端范围，确认并保存前端任务。
+3. 用契约样例和 Mock 开发、自验，页面可运行后用 `ui-design-verify` 检查还原度与交互。记录前端发布、缓存兼容与回退验证。
 
-**生成正式 Spec 前，所有受影响端都要通过人工评审，强制基线冲突必须解决，跨端契约必须对齐。** 例如，前端已通过、后端仍待评审时，可以先核对契约并准备后端评审材料。若后端修订改变了共享契约，需要复查受影响的前端结论。
+### [后端流程](engineering-workflow/references/backend.md)
+
+1. 确认服务职责、接口、权限、数据边界和指标。后端流程无需 UI 原型或可运行页面。
+2. 用[后端模板](tech-design-write/assets/backend-template.md)编写服务方案。**关系型建模或表、字段、关系、索引、约束变更时，第 6.2 节必须有 Mermaid ER 图**，同时说明字段与键、索引、迁移、回填和恢复。单表只画该表和属性。无相关改动时说明裁剪理由。
+3. 后端评审通过后更新 Spec 的后端范围，确认并保存后端任务。用契约、集成、并发、迁移和回滚测试独立验收。
+
+### 跨端协作
+
+两端沿用同一需求 ID 和契约版本，分别使用 `to-spec` 增补同一份 `spec.md`，再用 `to-tickets` 提议本端任务，确认拆分后才逐张写入。自检通过不能代替人工评审。契约变化时只重新核对受影响的部分。
+
+例如，接口已确认、前端评审已通过、后端仍在评审时，前端可以先拆任务并按 Mock 开发。后端也可以先行。真实联调单独记录依赖与验收结果。
 
 ## 安装与配置
 
@@ -93,7 +93,7 @@ done
 | `baseline/architecture.md` | 模块职责、依赖方向、架构裁剪条件及评审要求 |
 | `baseline/frontend.md` | 前端技术选型、交互规范、展示与操作埋点、计时和去重 |
 | `baseline/ui-design.md` | 涉及 UI 时约定原型版本、设计令牌、视口、交互状态和验收条件，可复制[基线示例](baseline/ui-design.md)后按项目调整 |
-| `baseline/backend.md` | 接口与存储、事务与重试、业务生效埋点、离线采集与重跑对账 |
+| `baseline/backend.md` | 接口与存储、ER 图与表结构、迁移、事务与重试、业务生效埋点、离线采集与重跑对账 |
 
 按影响范围补充安全、测试、AI 等规范。数据采集规则跟随负责端维护，无需单独的 `data.md`。例如，前端记录用户点击提交，后端记录订单成功创建，同一笔订单只计一次成功。
 
@@ -114,10 +114,23 @@ done
 ```text
 $engineering-workflow 根据 PRD.md 中的 FR-001 推进订单防重，需求名用 order-submit。
 先检查 baseline/ 和现有下单流程，澄清双击提交、响应丢失后重试的行为。
-核对本地原型 prototype/，确认版本后再冻结并分端设计。等我分别评审通过，再汇总一份 Spec 并提议任务拆分。
+前端核对本地原型 prototype/，确认后冻结。后端同步设计，不等原型。
+各端独立评审，哪端先通过就更新该端 Spec 内容并提议该端任务拆分。
 ```
 
 只有技术工单时，用工单内容和可验证的技术目标替换 PRD。流程可以直接进入澄清阶段。
+
+### 单独启动前端或后端
+
+```text
+$engineering-workflow 只推进 order-submit 的前端。按契约 v2 准备 Mock 和前端方案，
+对照已确认原型设计超时重试反馈，停在前端评审。
+```
+
+```text
+$engineering-workflow 只推进 order-submit 的后端。用后端模板设计订单防重，
+给出 ER 图、唯一索引、存量迁移、并发用例和回滚步骤，停在后端评审。
+```
 
 ### 交接原型，待实现后再验收
 
@@ -143,8 +156,8 @@ $ui-design-verify 验收 order-submit 的 FR-001。对照 v1 原型 http://127.0
 
 ```text
 $engineering-workflow 继续 order-submit，读取 .scratch/order-submit/handoff.md。
-前端方案 v2、后端方案 v3 已通过人工评审，共用接口契约 v2。
-请核对版本和 FR-001 的验收覆盖，先保存本地 Spec。展示任务拆分和依赖，等我确认后再逐张保存 Tickets。
+只继续后端，后端方案 v3 已通过人工评审，契约 v2 已确认。
+核对 FR-001 后只更新共享 Spec 中的后端范围。展示后端任务和依赖，等我确认后再保存，保留前端记录。
 ```
 
 如果上游需求有变化，说明变更点。流程会回到最早受影响的阶段，保留仍有效的评审结论、任务编号和完成记录。
@@ -166,15 +179,15 @@ $tech-design-write 对照 PRD.md 和 baseline/ 评审 .scratch/order-submit/desi
 
 ```text
 .scratch/order-submit/
-├── handoff.md                 # 当前阶段、确认依据、未决问题与下一步
+├── handoff.md                 # 分端阶段、确认依据、未决问题与下一步
 ├── design/
 │   ├── frontend.md            # 前端方案及基线合规表
 │   └── backend.md             # 后端方案及基线合规表
-├── spec.md                    # 同一份业务规格，引用两端已评审版本
+├── spec.md                    # 同一份业务规格，按端增补已评审范围
 └── issues/
-    ├── 01-submit-button.md
-    ├── 02-create-order.md
-    └── 03-retry-integration.md
+    ├── 01-fe-submit-button.md
+    ├── 02-be-create-order.md
+    └── 03-int-retry-integration.md
 ```
 
 以 `FR-001` 为例，用户重复提交同一次下单请求时只能生成一笔订单。共享契约确定后，前两张任务可以并行，第三张验证完整链路。
@@ -195,17 +208,19 @@ $tech-design-write 对照 PRD.md 和 baseline/ 评审 .scratch/order-submit/desi
 
 ## 技术方案自检
 
-默认中文 Markdown 方案可用[检查脚本](tech-design-write/scripts/check_design.py)逐端检查。需要 Python 3.9 或更高版本，仅使用标准库。在业务项目根目录执行，将第一行改成技能仓库的实际路径。
+前端和后端各用自己的模板。其他独立工程改造可用[通用模板](tech-design-write/assets/tech-design-template.md)。默认中文 Markdown 方案可用[检查脚本](tech-design-write/scripts/check_design.py)逐端检查。需要 Python 3.9 或更高版本，仅使用标准库。在业务项目根目录执行，将第一行改成技能仓库的实际路径，只运行适用的命令。
 
 ```sh
 skills_dir="/path/to/engineering-skills"
 design_dir=".scratch/order-submit/design"
 python3 "$skills_dir/tech-design-write/scripts/check_design.py" "$design_dir/frontend.md" --baseline-dir baseline --scope frontend --ui
-python3 "$skills_dir/tech-design-write/scripts/check_design.py" "$design_dir/backend.md" --baseline-dir baseline --scope backend
+python3 "$skills_dir/tech-design-write/scripts/check_design.py" "$design_dir/backend.md" --baseline-dir baseline --scope backend --database
 ```
 
 - **检查范围**包括必填章节、表格、遗留占位符、需求与用例双向对应、图源和第 10 节「基线合规性」。省略 `--baseline-dir` 时从方案所在目录向上查找最近的 `baseline/`。
 - **UI 变更**使用 `--scope frontend --ui`，额外检查第 6 节的 UI 映射表和第 10 节的 `ui-design.md` 合规记录。无 UI 变更时去掉 `--ui`。
+- **关系型结构变更**使用 `--scope backend --database`，检查第 6 节是否有包含实体属性的 Mermaid `erDiagram`。无相关改动去掉 `--database`。图中基数与约束、字段表、索引和迁移是否一致需另行复核。
+- **方案归属**填写 `frontend`、`backend` 或 `general`，必须与指定端一致。旧稿缺少此行会收到提示。
 - **基线核验**要求每项适用约束对应方案中的具体位置。发现基线目录或指定目录、端时必须填写第 10 节。基线文件缺失或为空时列为待确认，不能写成符合。
 - **退出码 `0`** 表示没有结构错误，仍可能有警告。按[验证清单](tech-design-write/references/verification.md)复核条款、跨端契约与验收覆盖。脚本不检查 PRD，也不会渲染图表或执行压测。
 

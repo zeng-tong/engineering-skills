@@ -1,5 +1,6 @@
 """独立运行 python3 tests/test_check_design.py，所有输入都在临时目录内。"""
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,15 @@ HEADER = """
 ARCH = "| architecture.md | 组件复用 | 第 3 节沿用组件 | 符合 |\n"
 PENDING = "| architecture.md | 组件复用 | 缺规范，无法确认组件选型 | 待确认 |\n"
 UI_ARGS = ("--scope", "frontend", "--ui")
+DB_ARGS = ("--scope", "backend", "--database")
+ER = """```mermaid
+%% 订单表
+erDiagram
+    PURCHASE_ORDER {
+        bigint id PK
+    }
+```
+"""
 UI_TABLE = """| 需求 ID | 原型版本与页面 | 路由与组件 | 状态与交互 | 验收用例 ID |
 | --- | --- | --- | --- | --- |
 | R1 | v1 首页 | /home 与提示组件 | 初次打开显示提示 | T1 |
@@ -98,6 +108,78 @@ class DesignCheck(unittest.TestCase):
             self.invoke(text + row, *args)
             self.assertIn("architecture.md", self.invoke(LEGACY + HEADER + row, *args, code=1))
             self.assertIn("不适用", self.invoke(text + row.replace("符合", "不适用"), *args, code=1))
+
+    def test_templates_work_with_only_their_own_baselines(self):
+        self.baseline()
+        for scope, options, sources in (
+                ("frontend", UI_ARGS, ("frontend", "ui-design")),
+                ("backend", DB_ARGS, ("backend",))):
+            with self.subTest(scope=scope):
+                for source in sources:
+                    (self.base / f"{source}.md").write_text("测试规范正文", encoding="utf-8")
+                path = CHECK.parents[1] / "assets" / f"{scope}-template.md"
+                draft = path.read_text(encoding="utf-8")
+                self.assertIn(f"| 方案归属 | {scope} |", draft)
+                # 仅填充结构校验所需的字段，保留模板自带的时序图与详细设计。
+                draft = re.sub(r"## 4\. 整体架构.*?(?=## 5\.)", "", draft, flags=re.S)
+                draft = draft.replace("〈结果〉", "符合")
+                draft = re.sub(r"〈(?:FE|BE) 用例编号〉", "T1", draft)
+                draft = draft.replace("〈需求编号〉", "R1")
+                draft = re.sub(r"〈[^〉]*〉", "测试内容", draft)
+                self.assertIn("0 个警告", self.invoke(draft, *options))
+                for source in sources:
+                    (self.base / f"{source}.md").unlink()
+
+    def test_declared_scope_infers_baseline_and_checks_cli(self):
+        self.baseline()
+        text = LEGACY + HEADER + ARCH
+        self.assertIn("方案归属", self.invoke(text))
+        for scope, other in (("frontend", "backend"), ("backend", "frontend")):
+            row = f"| 方案归属 | {scope} |\n"
+            doc = text.replace("| 背景 |", row + "| 背景 |")
+            self.assertIn(scope + ".md", self.invoke(doc, code=1))
+            (self.base / (scope + ".md")).write_text("约束正文", encoding="utf-8")
+            doc += ARCH.replace("architecture", scope)
+            self.assertIn("0 个警告", self.invoke(doc))
+            self.invoke(doc, "--scope", scope)
+            self.assertIn("方案归属", self.invoke(doc + ARCH.replace("architecture", other).replace(
+                "符合", "待确认"), "--scope", other, code=1))
+            for duplicate in (scope, other):
+                self.assertIn("方案归属", self.invoke(doc.replace(row, row + f"| 方案归属 | {duplicate} |\n"),
+                                                 code=1))
+
+    def test_general_and_invalid_scope(self):
+        self.baseline()
+        text = LEGACY.replace("| 背景 |", "| 方案归属 | general |\n| 背景 |") + HEADER + ARCH
+        self.assertIn("0 个警告", self.invoke(text))
+        self.invoke(text, "--scope", "general")
+        self.assertIn("方案归属", self.invoke(text, "--scope", "frontend", code=1))
+        for value in ("", "frontend/backend", "其他"):
+            self.assertIn("方案归属", self.invoke(text.replace("general", value), code=1))
+
+    def test_database_requires_explicit_backend_and_section_six(self):
+        self.baseline()
+        (self.base / "backend.md").write_text("约束正文", encoding="utf-8")
+        text = (LEGACY.replace("| 背景 |", "| 方案归属 | backend |\n| 背景 |")
+                + HEADER + ARCH + ARCH.replace("architecture", "backend"))
+        self.invoke(text)
+        for args in (("--database",), ("--database", "--scope", "frontend")):
+            self.invoke(text, *args, code=2)
+        self.assertIn("详细设计", self.invoke(text, *DB_ARGS, code=1))
+        doc = text.replace("## 7.", "## 6. 详细设计\n" + ER + "\n## 7.")
+        self.invoke(doc, *DB_ARGS)
+        self.invoke(doc.replace("erDiagram", "erDiagram\nCUSTOMER ||..o{ PURCHASE_ORDER : places\n"
+                                              "CUSTOMER { bigint id PK }"), *DB_ARGS)
+        self.invoke(doc.replace(ER, "```mermaid\nerDiagram\n订单 { bigint 编号 PK }\n```\n"), *DB_ARGS)
+        for invalid in ("", "ITEM {}", "ITEM { id }", "%% ITEM { bigint id PK }",
+                        "ITEM {\n%% bigint id PK\n}", "ITEM ||--o{ DETAIL : has",
+                        "ITEM {\nbigint id PK", "ITEM\nstring id"):
+            with self.subTest(invalid=invalid):
+                broken = doc.replace(ER, f"```mermaid\nerDiagram\n{invalid}\n```\n")
+                self.assertIn("erDiagram", self.invoke(broken, *DB_ARGS, code=1))
+        for broken in (doc.replace("mermaid", "text"), doc.replace("erDiagram", "sequenceDiagram"),
+                       doc.replace(ER, "数据库见附录") + "\n## 附录\n" + ER):
+            self.assertIn("erDiagram", self.invoke(broken, *DB_ARGS, code=1))
 
     def test_nearest_and_explicit_override(self):
         self.baseline()
@@ -154,7 +236,7 @@ class DesignCheck(unittest.TestCase):
             with self.subTest(content=content):
                 (self.base / "architecture.md").write_text(content, encoding="utf-8")
                 self.assertIn("没有规范正文", self.invoke(LEGACY + HEADER + ARCH, code=1))
-                self.assertIn("1 个警告", self.invoke(LEGACY + HEADER + PENDING))
+                self.assertIn("待核实内容", self.invoke(LEGACY + HEADER + PENDING))
 
     def test_status_and_explanation(self):
         self.baseline()

@@ -1,4 +1,4 @@
 interface:
   display_name: "技术方案撰写与验证"
-  short_description: "依据项目基线编写前后端技术方案，核验规范、需求覆盖和回滚步骤"
-  default_prompt: "用 $tech-design-write 读取项目 baseline，按受影响端分别编写技术方案并核验基线合规性。"
+  short_description: "独立编写前端或后端方案，核验项目规范、UI 映射与数据库 ER 图"
+  default_prompt: "用 $tech-design-write 读取项目 baseline，按端选择独立模板，分别编写和验证方案，关系型结构变更附 ER 图。"

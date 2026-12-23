@@ -70,6 +70,36 @@ def table_rows(section, lines, error):
         error(lines[0][0], "缺少有效表格，请核对表头和分隔行 " + "、".join(required))
 
 
+def design_scope(lines, scope, error, warn):
+    declared = []
+    for num, row in table_rows(1, lines, error):
+        values = list(row.values())
+        if values[0] == "方案归属" and len(values) >= 2:
+            declared.append((num, values[1]))
+    if not declared:
+        warn(lines[0][0], "旧稿缺少方案归属，请补充 frontend、backend 或 general")
+        return scope
+    if len(declared) > 1:
+        error(declared[1][0], "方案归属仅允许一行，请分端撰写独立方案")
+    num, owner = declared[0]
+    if owner not in ("frontend", "backend", "general"):
+        error(num, "方案归属只能为 frontend、backend 或 general")
+        return scope
+    if scope and scope != owner:
+        error(num, f"方案归属 {owner} 与 --scope {scope} 不一致")
+    return scope or owner
+
+
+def has_er_entity(code):
+    """只核验图类型、实体块和类型/字段名，不解析关系或要求单表存在连线。"""
+    code = re.sub(r"(?m)^%%.*$", "", code).strip()
+    if code.partition("\n")[0] != "erDiagram":
+        return False
+    entity = r'(?m)^(?:[\w-]+|"[^"\n]+")(?:\s*\[[^\]\n]+\])?\s*\{([^{}]*)\}'
+    attribute = r"(?m)^[ \t]*[^\W\d][\w()\[\],.-]*[ \t]+\*?[\w-]+(?=\s|$)"
+    return any(re.search(attribute, match[1]) for match in re.finditer(entity, code))
+
+
 def check_architecture(base, lines, error, warn):
     found = preview = False
     for num, line in lines:
@@ -120,7 +150,7 @@ def has_baseline_body(path):
 
 def check_baseline(base, scope, lines, error, ui=False):
     required = {"architecture.md"}
-    if scope:
+    if scope in ("frontend", "backend"):
         required.add(f"{scope}.md")
     if ui:
         required.add("ui-design.md")
@@ -152,7 +182,7 @@ def check_baseline(base, scope, lines, error, ui=False):
         error(lines[0][0], f"缺少适用规范 {missing} 的核验记录，不能全部标为不适用")
 
 
-def check(path, baseline_dir=None, scope=None, ui=False):
+def check(path, baseline_dir=None, scope=None, ui=False, database=False):
     errors, warnings = [], []
 
     def error(num, message):
@@ -163,6 +193,7 @@ def check(path, baseline_dir=None, scope=None, ui=False):
 
     sections = {}
     current, fence, sequence_count = 0, None, 0
+    found_er = False
     for num, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw.strip()
         if re.search(r"〈[^〉]*〉", line):
@@ -177,6 +208,8 @@ def check(path, baseline_dir=None, scope=None, ui=False):
                     elif not re.search(r"(?m)^(?!%%)\S+?\s*(?:<<)?--?(?:>>?|x|\))\s*[^:\n]+:\s*\S", code):
                         error(opening, "时序图缺少消息箭头和消息内容")
                     sequence_count += 1
+                elif current == 6 and database and language == "mermaid" and has_er_entity(code):
+                    found_er = True
                 fence = None
             else:
                 code += line + "\n"
@@ -214,19 +247,23 @@ def check(path, baseline_dir=None, scope=None, ui=False):
         if idx not in sections:
             if idx == 10 and baseline_dir is None and not scope:
                 warn(1, "未找到 baseline/，已跳过基线合规性检查")
-            elif idx not in (4, 5, 6) or (idx == 6 and ui):
+            elif idx not in (4, 5, 6) or (idx == 6 and (ui or database)):
                 error(1, f"缺少章节 ## {idx}. {title}")
             continue
         lines = sections[idx]
         if not any(line for _, line in lines[1:]):
             error(lines[0][0], f"「{title}」为空")
+        elif idx == 1:
+            scope = design_scope(lines, scope, error, warn)
         elif idx == 4:
             check_architecture(path.parent, lines, error, warn)
         elif idx == 5 and not sequence_count:
             error(lines[0][0], "缺少 Mermaid 时序图代码块")
+        elif idx == 6 and database and not found_er:
+            error(lines[0][0], "数据库设计缺少 Mermaid erDiagram，请至少给出一个实体及其字段类型和名称")
         elif idx == 10:
             check_baseline(baseline_dir.resolve() if baseline_dir else None, scope, lines, error, ui)
-        elif idx in pairs or idx in (1, 7):
+        elif idx in pairs or idx == 7:
             for num, row in table_rows(idx, lines, error):
                 if idx not in pairs:
                     continue
@@ -257,13 +294,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path, help="技术方案 Markdown 文件")
     parser.add_argument("--baseline-dir", type=Path, help="基线目录，默认向上查找最近的 baseline/")
-    parser.add_argument("--scope", choices=("frontend", "backend"), help="额外要求核验对应端的规范")
+    parser.add_argument("--scope", choices=("frontend", "backend", "general"),
+                        help="核对方案归属及适用规范，默认从第 1 节推断")
     parser.add_argument("--ui", action="store_true", help="核验 UI 映射表和 ui-design.md，仅用于前端")
+    parser.add_argument("--database", action="store_true", help="核验第 6 节数据库 ER 图，仅用于后端")
     args = parser.parse_args()
     if args.ui and args.scope != "frontend":
         parser.error("--ui 需要同时指定 --scope frontend")
+    if args.database and args.scope != "backend":
+        parser.error("--database 需要同时指定 --scope backend")
     try:
-        raise SystemExit(check(args.path, args.baseline_dir, args.scope, args.ui))
+        raise SystemExit(check(args.path, args.baseline_dir, args.scope, args.ui, args.database))
     except (OSError, UnicodeError, RuntimeError) as exc:
         print(f"读取方案失败（{exc}）")
         raise SystemExit(1)
