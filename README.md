@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 从需求推进到可分派的开发任务，或接着上次评审继续 | [engineering-workflow](engineering-workflow/SKILL.md) | [外部技能与交接](engineering-workflow/references/external-skills.md) |
 | 把想法写成 PRD，补齐范围、优先级和验收标准 | [prd-expert](prd-expert/SKILL.md) | [PRD 模板](prd-expert/references/prd-template.md) |
-| 核对原型与 PRD，冻结确认版并映射页面、组件、状态和用例 | [ui-design-handoff](ui-design-handoff/SKILL.md) | [交接清单](ui-design-handoff/assets/design-manifest.md) · [UI 基线示例](baseline/ui-design.md) |
+| 核对原型与 PRD，含存量页面前后对照，冻结确认版并映射页面、组件、状态和用例 | [ui-design-handoff](ui-design-handoff/SKILL.md) | [交接清单](ui-design-handoff/assets/design-manifest.md) · [UI 基线示例](baseline/ui-design.md) |
 | 按项目规范编写或评审前端、后端技术方案 | [tech-design-write](tech-design-write/SKILL.md) | [前端模板](tech-design-write/assets/frontend-template.md) · [后端模板](tech-design-write/assets/backend-template.md) · [验证清单](tech-design-write/references/verification.md) |
-| 对照确认版原型检查实现页面的视觉、交互和状态 | [ui-design-verify](ui-design-verify/SKILL.md) | [场景配置](ui-design-verify/assets/cases.example.json) · [验收记录](ui-design-verify/assets/review.md) |
+| 对照确认版原型检查实现页面的视觉、交互、状态及存量保留项回归 | [ui-design-verify](ui-design-verify/SKILL.md) | [场景配置](ui-design-verify/assets/cases.example.json) · [验收记录](ui-design-verify/assets/review.md) |
 
 ## 研发流程
 
@@ -33,9 +33,9 @@ flowchart TD
 
 ### [前端流程](engineering-workflow/references/frontend.md)
 
-1. 有界面变化时用 `ui-design-handoff` 交接 Open Design 原型。业务规则与权限以 PRD 为准，视觉与交互以确认版原型为准。实质冲突先澄清再冻结。
-2. 用[前端模板](tech-design-write/assets/frontend-template.md)编写页面状态、组件、接口消费与交互埋点，独立评审。评审通过后更新 Spec 的前端范围，确认并保存前端任务。
-3. 用契约样例和 Mock 开发、自验，页面可运行后用 `ui-design-verify` 检查还原度与交互。记录前端发布、缓存兼容与回退验证。
+1. 有界面变化时用 `ui-design-handoff` 交接 Open Design 原型。业务规则与权限以 PRD 为准，视觉与交互以确认版原型为准。存量系统已有页面或入口变更须在冻结前记录同条件的变更前/变更后对照及保留项；实质冲突先澄清再冻结。
+2. 用[前端模板](tech-design-write/assets/frontend-template.md)编写页面状态、组件、接口消费与交互埋点，独立评审。存量页面变更须引用已确认的现状对照、差异与保留项。评审通过后更新 Spec 的前端范围，确认并保存前端任务。
+3. 用契约样例和 Mock 开发、自验，页面可运行后用 `ui-design-verify` 检查还原度、交互及存量保留项不回归；缺少确认版现状对照时只做预检。记录前端发布、缓存兼容与回退验证。
 
 ### [后端流程](engineering-workflow/references/backend.md)
 
@@ -92,7 +92,7 @@ done
 | --- | --- |
 | `baseline/architecture.md` | 模块职责、依赖方向、架构裁剪条件及评审要求 |
 | `baseline/frontend.md` | 前端技术选型、交互规范、展示与操作埋点、计时和去重 |
-| `baseline/ui-design.md` | 涉及 UI 时约定原型版本、设计令牌、视口、交互状态和验收条件，可复制[基线示例](baseline/ui-design.md)后按项目调整 |
+| `baseline/ui-design.md` | 涉及 UI 时约定原型版本、设计令牌、视口、交互状态、存量页面前后对照与验收条件，可复制[基线示例](baseline/ui-design.md)后按项目调整 |
 | `baseline/backend.md` | 接口与存储、ER 图与表结构、迁移、事务与重试、业务生效埋点、离线采集与重跑对账 |
 
 按影响范围补充安全、测试、AI 等规范。数据采集规则跟随负责端维护，无需单独的 `data.md`。例如，前端记录用户点击提交，后端记录订单成功创建，同一笔订单只计一次成功。
@@ -148,7 +148,7 @@ $ui-design-verify 验收 order-submit 的 FR-001。对照 v1 原型 http://127.0
 和测试页面 http://127.0.0.1:5173/order，使用相同的合成订单数据，复查重复点击和超时重试，保存截图与报告。
 ```
 
-高保真验收允许不影响体验的抗锯齿、亚像素舍入等差异，报告中需说明理由。遮挡、错误状态或操作路径改变需要修复或重新确认。不能只按像素差异比例判定通过。
+高保真验收允许不影响体验的抗锯齿、亚像素舍入等差异，报告中需说明理由。遮挡、错误状态或操作路径改变需要修复或重新确认。不能只按像素差异比例判定通过。存量系统已有页面或入口变更还须核对确认的保留项相对现状不回归，缺少已确认前后对照时只做预检。
 
 ### 从上次评审继续
 
