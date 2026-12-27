@@ -14,7 +14,7 @@
 
 ## 研发流程
 
-用 `prd-expert` 整理想法，已有 PRD 或技术工单可直接使用。用 `grill-with-docs` 结合项目基线与代码澄清需求。指定只做前端或后端时，直接进入对应流程。
+每次启动或恢复 `engineering-workflow` 都会先[检查 Matt 插件](#启动前检查-matt-插件)。用 `prd-expert` 整理想法，已有 PRD 或技术工单可直接使用。用 `grill-with-docs` 结合项目基线与代码澄清需求。指定只做前端或后端时，直接进入对应流程。
 
 ```mermaid
 flowchart TD
@@ -103,7 +103,27 @@ done
 
 1. 按 [Matt Pocock 的安装说明](https://github.com/mattpocock/skills#installation-30-second-setup) 安装 `grill-with-docs`、`to-spec`、`to-tickets` 和 `setup-matt-pocock-skills`。确认澄清环节依赖的 `grilling`、`domain-modeling` 也可用。
 2. 在业务项目中检查任务跟踪配置。首次配置时运行 `setup-matt-pocock-skills`，选择 **Local Markdown**。如果团队已配置远端任务系统，先核实能否单独写本地文件，保留团队原设置。
-3. 外部技能独立更新。若当前版本要求手动调用，按流程给出的命令交接，再用同一需求名继续。插件命令可能带命名空间，以当前 Agent 的技能列表为准。缺少依赖时，也可以明确授权 Agent 按[相同验收要求](engineering-workflow/references/external-skills.md)手工整理本地产物。
+3. 外部技能独立更新。若检查后当前宿主仍要求手动调用，按流程给出的命令交接，再用同一需求名继续。插件命令可能带命名空间，以当前 Agent 的技能列表为准。缺少依赖时，也可以明确授权 Agent 按[相同验收要求](engineering-workflow/references/external-skills.md)手工整理本地产物。
+
+### 启动前检查 Matt 插件
+
+每次启动或恢复 `engineering-workflow`，Agent 都会运行[检查脚本](engineering-workflow/scripts/check_matt_skills.py)并自动修复。插件升级可能重置调用设置，下次执行会重新读取 Claude Code 的用户级安装记录和当前版本的技能清单。
+
+- 检查 `mattpocock-skills@claude-plugins-official` 清单中的**全部已发布技能**，以及除该设置外内容一致的同名用户副本。仅将 `SKILL.md` 文件头的 `disable-model-invocation: true` 改成 `false`，允许模型按需调用。已有 `false`、未声明字段、正文、旧版缓存和自定义副本保持原样。
+- 该检查由工作流触发，不在后台运行。修复后若当前会话仍要求手动调用，可重新加载技能或新开会话。评审、任务拆分确认和对外发布权限保持不变。
+- 使用其他宿主、未安装 Claude 插件或无法写入时，按[外部技能与交接](engineering-workflow/references/external-skills.md)核对实际入口，只暂停受影响的步骤。
+
+正常使用无需手动执行。如需排查，可在本仓库根目录运行以下命令，要求 Python 3.9+，无需额外安装依赖。
+
+```sh
+# 只检查，不修改
+python3 engineering-workflow/scripts/check_matt_skills.py
+
+# 自动修复并复查，与工作流启动时相同
+python3 engineering-workflow/scripts/check_matt_skills.py --fix
+```
+
+脚本默认读取 `~/.claude`，支持 `CLAUDE_CONFIG_DIR`。退出码 `0` 表示通过，`1` 表示只读检查发现待修复项，`2` 表示无法完成检查。只希望检查时，可在调用工作流时明确要求只读。
 
 ## 使用示例
 
