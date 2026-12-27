@@ -20,25 +20,38 @@
 | --- | --- | --- |
 | 澄清 | [grill-with-docs](https://github.com/mattpocock/skills/blob/main/docs/engineering/grill-with-docs.md) | 核实其委托的 grilling、domain-modeling 可用，明确术语表与决策记录的写入位置。 |
 | 本地配置 | [setup-matt-pocock-skills](https://github.com/mattpocock/skills/blob/main/docs/engineering/setup-matt-pocock-skills.md) | 读取项目已有的任务跟踪配置和标签。需要配置时选择本地 Markdown，保留原有项目设置，避免覆盖团队使用的远端配置。 |
-| 汇总 | [to-spec](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md) | 提供完整决策上下文及评审结果，核对测试边界和唯一的本地 Spec 路径。 |
-| 拆分 | [to-tickets](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-tickets.md) | 交接已核对的 Spec，确认按业务切片分端执行、先审拆分再逐文件写入、明确阻塞关系。 |
+| 分端规格 | [to-spec](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md) | 提供共享需求、契约与本端评审结果，确认本端测试边界和目标路径。 |
+| 拆分 | [to-tickets](https://github.com/mattpocock/skills/blob/main/docs/engineering/to-tickets.md) | 显式传入本端 Spec，按本端可验证的业务行为拆分，先审拆分和阻塞关系再逐张写入。 |
+
+## 限定 Matt 技能的写入范围
+
+每端分别调用 `to-spec`、`to-tickets`。先核对当前宿主的任务跟踪配置与上游技能正文。使用 Local Markdown 时，对照实际目标确认能否把需求子目录作为独立工作单元。例如上游采用 `.scratch/<feature-slug>/` 时，前端单元为 `order-submit/frontend`，后端单元为 `order-submit/backend`。先验证当前版本允许嵌套目录，不能假设它会保留斜杠。
+
+| 执行端 | `to-spec` 唯一输出及 `to-tickets` 输入 | `to-tickets` 唯一输出目录 |
+| --- | --- | --- |
+| 前端 | `.scratch/order-submit/frontend/spec.md` | `.scratch/order-submit/frontend/issues/` |
+| 后端 | `.scratch/order-submit/backend/spec.md` | `.scratch/order-submit/backend/issues/` |
+
+只交接本端已通过的范围和必要的共享依据。读取本端已有文件，保留人工改动与稳定编号。每张任务在本端内形成可独立验证的行为，前端可用 Mock，后端可用契约测试。不要把双方实现塞进同一张任务。写后核对实际路径与变更范围，发现越界立即停止相关写入并报告，不擅自清理已有文件。由 `engineering-workflow` 更新本端 Handoff。
 
 对于检查后宿主仍要求用户显式触发的入口，只准备好交接内容，给出符合当前宿主的调用指令并等待。不得绕过限制、猜测已执行或把读取说明等同于调用。尽量在同一会话交接，恢复时从磁盘重新读取证据。
 
-缺失、改名或能力不兼容时，指出具体差异与受影响阶段。可以先完成独立工作。若当前任务系统会对外发布、无法限定本端范围、会整份覆盖已有 Spec 或重排另一端任务，停止该步骤。提供配置本地环境或明确改用手工整理的选项。用户同意手工替代时遵守相同的确认点、产物和校验要求，记录实际执行方式。已有本地文件时检查内容、复用稳定编号，避免重复创建。
+缺失、改名或能力不兼容时，指出具体差异与受影响阶段。可以先完成独立工作。若上游会对外发布、只支持根级文件、强制跨端混拆、会覆盖已有 Spec 或重排对端任务，停止该步骤。提供配置本地环境或明确改用手工整理的选项。用户同意手工替代时遵守相同的确认点、产物和校验要求，记录实际执行方式。已有本地文件时检查内容、复用稳定编号，避免重复创建。
 
 ## 获准手工整理时的最低要求
 
-沿用主流程的确认点与本地路径。Spec 至少记录需求来源和编号、业务行为与例外、范围、分端评审依据、共享契约、验收用例及验证方法。每张 Ticket 至少写明唯一编号及标题、业务切片与需求 ID、执行端、关联 Spec 与已评审方案、可验证的交付结果、阻塞任务编号（无依赖也注明）、状态及带用例编号的验收清单。状态以真实进度为准，阻塞未解除的任务不列为可开工。
+沿用主流程的确认点与本地路径。本端 Spec 至少记录需求来源、版本和编号、本端业务行为与例外、范围、本端评审依据、共享契约版本、验收用例及验证方法。每张 Ticket 至少写明唯一编号及标题、业务切片与需求 ID、执行端、关联 Spec 与已评审方案、可验证的交付结果、阻塞任务编号（无依赖也注明）、状态及带用例编号的验收清单。状态以真实进度为准，阻塞未解除的任务不列为可开工。
 
 涉及界面时，在 Spec 和相关任务中保留设计交接清单、原型版本或替代依据、关键页面状态、视口及验收用例。原型还原未验证的范围要明确标记。
 
 ## 交接示例
 
-按当前环境替换命令前缀、文件路径和需求名。Claude Code 插件安装可能带命名空间，例如 `/mattpocock-skills:to-spec`，以当前技能列表为准。先核实目标为本地，不能依赖提示词来阻止已配置的外部发布。每次交接后提示用户用同一个需求名恢复流程，例如“使用 engineering-workflow 继续 order-submit，核对刚生成的产物”。
+按当前环境替换命令前缀、文件路径和需求名。Claude Code 插件安装可能带命名空间，例如 `/mattpocock-skills:to-spec`，以当前技能列表为准。先核实目标为本地，不能依赖提示词来阻止已配置的外部发布。恢复时同时指定需求名和端，例如“使用 engineering-workflow 继续 order-submit 前端，核对 frontend/handoff.md 和刚生成的产物”。
 
 - `/grill-with-docs 结合 PRD、baseline 和现有实现，澄清订单重复提交的边界。优先查证事实，逐轮确认未决行为，保留已确认结论。`
-- `/to-spec 结合已确认需求、前端 v2 评审记录和契约 v2，先重读本地 .scratch/order-submit/spec.md（如有），按需求 ID 仅增补前端已通过范围，保留后端状态及人工修改。`
-- `/to-tickets 读取 .scratch/order-submit/spec.md。只拆前端已通过范围，按业务行为分组，注明 Mock 和真实联调边界。先列依赖与验收供确认，再保存到本地 issues/<NN>-fe-<slug>.md，保留已有任务。`
+- `/to-spec 结合 order-submit 的 requirements.md、contract.md 与前端方案 v2 的评审记录，确认 Mock 测试边界，只写 .scratch/order-submit/frontend/spec.md。`
+- `/to-tickets 读取 .scratch/order-submit/frontend/spec.md。按前端行为列出拆分、依赖和用例，等我确认后逐张保存到 .scratch/order-submit/frontend/issues/。`
+- `/to-spec 结合 order-submit 的 requirements.md、contract.md 与后端方案 v3 的评审记录，确认并发和数据断言，只写 .scratch/order-submit/backend/spec.md。`
+- `/to-tickets 读取 .scratch/order-submit/backend/spec.md。按后端行为列出拆分、依赖和用例，等我确认后逐张保存到 .scratch/order-submit/backend/issues/。`
 
-后端可先于前端执行上述步骤，换用后端评审依据、接口与数据断言及 `<NN>-be-<slug>.md`。升级后用一个双端小需求验证一端待评审时另一端能独立更新同一份 Spec、确认拆分和写入本地任务，复查已有内容和依赖关系。发现行为变化先更新交接说明，再将该版本用于团队项目。
+升级后用双端小需求验证两端分别生成独立文件，允许各自从 01 编号。一端未评审时另一端能单独拆单。恢复一端时另一端与共享输入应保持不变。若技能行为变化，先更新写入约定再用于团队项目。

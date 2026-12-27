@@ -1,4 +1,4 @@
 interface:
   display_name: "前端与后端独立研发流程"
-  short_description: "按端澄清、设计、评审和拆单，独立开发自验后按需联调"
-  default_prompt: "用 $engineering-workflow 确定本次涉及的端，各端独立推进，按已评审范围更新共享业务 Spec 和本地 Tickets。"
+  short_description: "共享需求与接口契约，前后端独立评审、编写规格、拆单和交接"
+  default_prompt: "用 $engineering-workflow 确认需求和接口契约，按涉及的端独立推进技术方案、Spec、Tickets 和 Handoff，按需联调。"

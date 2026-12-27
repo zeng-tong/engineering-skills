@@ -11,11 +11,13 @@ description: 根据 PRD、工单、代码或草稿，遵循项目 baseline 编�
 
 | 请求范围 | 读取的模板 | 默认交付物 | 核心验证 |
 | --- | --- | --- | --- |
-| 前端 | [前端技术方案](assets/frontend-template.md) | `design/frontend.md` | 页面与状态、接口消费、Mock 自验、前端埋点、资源回滚 |
-| 后端 | [后端技术方案](assets/backend-template.md) | `design/backend.md` | 契约、数据库设计与 ER 图、事务、可靠性、采集和数据恢复 |
+| 前端 | [前端技术方案](assets/frontend-template.md) | `.scratch/<feature>/frontend/tech-design.md` | 页面与状态、接口消费、Mock 自验、前端埋点、资源回滚 |
+| 后端 | [后端技术方案](assets/backend-template.md) | `.scratch/<feature>/backend/tech-design.md` | 契约、数据库设计与 ER 图、事务、可靠性、采集和数据恢复 |
 | 不属于任一端的独立变更 | [通用技术方案](assets/tech-design-template.md) | 项目约定路径 | 如构建工具、工程规范等独立改造 |
 
 只写指定端。跨端请求分别执行两次，分文件保存图源、合规表、自检结果和评审记录，不用通用模板拼接两端。保留第 1 节唯一的「方案归属」行。每端凭需求、本端规范及所需的已确认契约独立推进，无需另一端方案、评审或实现。引用同一需求 ID 与契约版本，区分 FE、BE 和联调用例。未决契约只阻塞依赖它的内容。
+
+配合 `engineering-workflow` 时，先核对需求目录中的 `requirements.md`、适用的 `contract.md` 和它们引用的 PRD、OpenAPI 或 IDL 版本。单独使用时可直接读取原始需求和契约。本端方案通过人工评审后，工作流将已通过的范围写入本端目录的 `spec.md`，任务拆分经确认后再保存。设计不以已有 Spec 或任务为前提，不改写另一端的文件。
 
 ## 先确定设计依据
 
@@ -69,8 +71,8 @@ description: 根据 PRD、工单、代码或草稿，遵循项目 baseline 编�
 对每份默认中文 Markdown 方案分别运行脚本，替换为实际路径。只运行本端命令。前端无界面改动时去掉 `--ui`，后端无关系型结构变更时去掉 `--database`。通用变更只传文件和基线目录。若项目缺少基线，仍填写第 10 节并以预期文件名标明缺口。
 
 ```sh
-python3 "<技能目录>/scripts/check_design.py" "design/frontend.md" --baseline-dir baseline --scope frontend --ui
-python3 "<技能目录>/scripts/check_design.py" "design/backend.md" --baseline-dir baseline --scope backend --database
+python3 "<技能目录>/scripts/check_design.py" ".scratch/<feature>/frontend/tech-design.md" --baseline-dir baseline --scope frontend --ui
+python3 "<技能目录>/scripts/check_design.py" ".scratch/<feature>/backend/tech-design.md" --baseline-dir baseline --scope backend --database
 ```
 
 脚本需要 Python 3.9 或更高版本，仅用标准库。自定义模板、其他语言或无法执行脚本时，按同一标准手工核对并说明验证方式。
